@@ -1,12 +1,13 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Dict, Tuple, Optional
+
 import numpy as np
 
 
 @dataclass(frozen=True)
 class FrameData:
     """RGB frame and capture metadata from camera."""
+
     timestamp: float
     frame_id: int
     data: np.ndarray  # HxWxC uint8
@@ -17,6 +18,7 @@ class FrameData:
 @dataclass(frozen=True)
 class IMUData:
     """Inertial measurement data."""
+
     timestamp: float
     pitch_deg: float
     roll_deg: float
@@ -30,21 +32,21 @@ class OdometryData:
     Per-wheel commanded vs observed speed and dead-reckoned spatial position.
     4 independent wheels: front_left, front_right, rear_left, rear_right.
     """
+
     timestamp: float
-    commanded_speeds: Dict[str, float]  # m/s
-    observed_speeds: Dict[str, float]   # m/s
-    wheel_slip_pct: float               # Instantaneous slip percentage
-    pos_x: float                        # Odometry-derived local X (meters)
-    pos_y: float                        # Odometry-derived local Y (meters)
+    commanded_speeds: dict[str, float]  # m/s
+    observed_speeds: dict[str, float]  # m/s
+    wheel_slip_pct: float  # Instantaneous slip percentage
+    pos_x: float  # Odometry-derived local X (meters)
+    pos_y: float  # Odometry-derived local Y (meters)
 
 
 class CameraSensor(ABC):
     """Camera sensor interface providing RGB image frames."""
 
     @abstractmethod
-    def read_frame(self) -> Optional[FrameData]:
+    def read_frame(self) -> FrameData | None:
         """Fetch the next RGB frame or None if sensor unavailable."""
-        pass
 
 
 class IMUSensor(ABC):
@@ -53,7 +55,6 @@ class IMUSensor(ABC):
     @abstractmethod
     def read_imu(self) -> IMUData:
         """Fetch current pitch, roll, composite tilt, and heading."""
-        pass
 
 
 class WheelOdometrySensor(ABC):
@@ -65,7 +66,6 @@ class WheelOdometrySensor(ABC):
     @abstractmethod
     def read_odometry(self) -> OdometryData:
         """Fetch current per-wheel speeds, slip percentage, and dead-reckoned position."""
-        pass
 
 
 class DriveActuator(ABC):
@@ -75,14 +75,12 @@ class DriveActuator(ABC):
     """
 
     @abstractmethod
-    def set_wheel_speeds(self, speeds: Dict[str, float]) -> bool:
+    def set_wheel_speeds(self, speeds: dict[str, float]) -> bool:
         """Command target speeds (m/s) per wheel: fl, fr, rl, rr."""
-        pass
 
     @abstractmethod
     def stop(self) -> bool:
         """Command all 4 wheels to stop immediately."""
-        pass
 
 
 class SprayActuator(ABC):
@@ -102,7 +100,6 @@ class SprayActuator(ABC):
         timestamp: float,
     ) -> bool:
         """Log spray decision into simulated actuator registry."""
-        pass
 
 
 class EStop(ABC):
@@ -111,15 +108,11 @@ class EStop(ABC):
     @abstractmethod
     def trigger(self, reason: str = "Operator Triggered") -> bool:
         """Trigger emergency stop."""
-        pass
 
     @abstractmethod
     def release(self) -> bool:
         """Release emergency stop after clearing safety conditions."""
-        pass
 
     @abstractmethod
     def is_triggered(self) -> bool:
         """Check if E-stop is active."""
-        pass
-
