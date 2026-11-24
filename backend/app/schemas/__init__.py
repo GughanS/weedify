@@ -1,1 +1,31 @@
-"""Pydantic v2 schemas package."""
+from backend.app.schemas.domain import (
+    AdaptationConfirmRequest,
+    AdaptationEventResponse,
+    DetectionCreate,
+    DetectionResponse,
+    ModelVersionResponse,
+    RoverCommandRequest,
+    RoverStatusResponse,
+    SprayDecisionCreate,
+    SprayDecisionResponse,
+    SprayReportResponse,
+    TelemetryHistoryQuery,
+    TelemetryReadingResponse,
+    TerrainStateResponse,
+)
+
+__all__ = [
+    "AdaptationConfirmRequest",
+    "AdaptationEventResponse",
+    "DetectionCreate",
+    "DetectionResponse",
+    "ModelVersionResponse",
+    "RoverCommandRequest",
+    "RoverStatusResponse",
+    "SprayDecisionCreate",
+    "SprayDecisionResponse",
+    "SprayReportResponse",
+    "TelemetryHistoryQuery",
+    "TelemetryReadingResponse",
+    "TerrainStateResponse",
+]

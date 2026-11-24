@@ -39,9 +39,11 @@ def run_demo() -> None:
 
     print("\n[STEP 1] Running Multi-Terrain Trajectory Profile:")
     print("-" * 72)
-    print(
-        f"{'Time (s)':<10} | {'Profile':<8} | {'Tilt (deg)':<10} | {'Slip (%)':<10} | {'Dead-Reckon (X, Y) m':<20}"
+    hdr = (
+        f"{'Time (s)':<10} | {'Profile':<8} | {'Tilt (deg)':<10} | "
+        f"{'Slip (%)':<10} | {'Dead-Reckon (X, Y)':<20}"
     )
+    print(hdr)
     print("-" * 72)
 
     elapsed_time = 0.0

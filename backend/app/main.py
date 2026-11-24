@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -5,22 +7,77 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import make_asgi_app
 
-from backend.app.api.health import router as health_router
+from backend.app.api import (
+    adaptation_router,
+    detections_router,
+    health_router,
+    models_router,
+    rover_router,
+    spray_router,
+    telemetry_router,
+)
+from backend.app.core.config import settings
 from backend.app.core.logging import setup_logging
+from backend.app.db.base import Base
+from backend.app.db.session import async_session_maker, engine
+from backend.app.services.mqtt_service import mqtt_service
+from backend.app.services.telemetry_service import telemetry_service
+
+logger = logging.getLogger("backend.main")
+
+
+async def background_telemetry_loop() -> None:
+    """Background task continuously sampling HAL, streaming to WebSockets, and publishing to MQTT."""
+    logger.info("Starting background telemetry polling loop at 10 Hz.")
+    while True:
+        try:
+            async with async_session_maker() as session:
+                await telemetry_service.step_and_broadcast(db_session=session)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:  # noqa: BLE001
+            logger.error("Error in background telemetry loop: %s", str(e))
+
+        await asyncio.sleep(0.1)  # 10 Hz
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Startup: configure structured logging
     setup_logging()
+    logger.info("Starting Edge Weed Backend (Rover ID: %s)", settings.ROVER_ID)
+
+    # Initialize database tables
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    # Connect to authenticated MQTT broker
+    mqtt_service.start()
+
+    # Launch background telemetry polling task
+    telemetry_task = asyncio.create_task(background_telemetry_loop())
+
     yield
-    # Shutdown logic if any
+
+    # Shutdown
+    logger.info("Shutting down Edge Weed Backend...")
+    telemetry_task.cancel()
+    try:
+        await telemetry_task
+    except asyncio.CancelledError:
+        pass
+
+    mqtt_service.stop()
+    await engine.dispose()
 
 
 app = FastAPI(
     title="Edge Weed API",
-    description="Field-Adaptive Open-Vocabulary Weed Detection edge platform API",
-    version="0.1.0",
+    description=(
+        "Field-Adaptive Open-Vocabulary Weed Detection edge platform API. "
+        "Strictly adheres to research scope: spray decisions are simulated/logged-only."
+    ),
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -33,9 +90,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount Prometheus metrics endpoint
+# Prometheus metrics scrape endpoint
 metrics_app = make_asgi_app()
 app.mount("/metrics", metrics_app)
 
-# Include API routers
+# Register API routers under /api
 app.include_router(health_router, prefix="/api")
+app.include_router(telemetry_router, prefix="/api")
+app.include_router(rover_router, prefix="/api")
+app.include_router(detections_router, prefix="/api")
+app.include_router(adaptation_router, prefix="/api")
+app.include_router(spray_router, prefix="/api")
+app.include_router(models_router, prefix="/api")

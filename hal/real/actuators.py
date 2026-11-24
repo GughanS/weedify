@@ -74,9 +74,7 @@ class RealDriveActuator(DriveActuator):
         try:
             for wheel, speed in speeds.items():
                 if wheel in self.current_speeds:
-                    clamped = max(
-                        -self.MAX_SPEED_MPS, min(self.MAX_SPEED_MPS, float(speed))
-                    )
+                    clamped = max(-self.MAX_SPEED_MPS, min(self.MAX_SPEED_MPS, float(speed)))
                     self.current_speeds[wheel] = clamped
             return True
         except Exception as e:  # noqa: BLE001

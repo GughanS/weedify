@@ -33,12 +33,8 @@ def test_terrain_profiles_deterministic():
         p_rut = model_rutted.sample_perturbation(t)
         p_mud = model_muddy.sample_perturbation(t)
 
-        tilt_flat = math.sqrt(
-            p_flat.pitch_perturbation_deg**2 + p_flat.roll_perturbation_deg**2
-        )
-        tilt_rut = math.sqrt(
-            p_rut.pitch_perturbation_deg**2 + p_rut.roll_perturbation_deg**2
-        )
+        tilt_flat = math.sqrt(p_flat.pitch_perturbation_deg**2 + p_flat.roll_perturbation_deg**2)
+        tilt_rut = math.sqrt(p_rut.pitch_perturbation_deg**2 + p_rut.roll_perturbation_deg**2)
 
         flat_tilts.append(tilt_flat)
         rutted_tilts.append(tilt_rut)
@@ -112,7 +108,7 @@ def test_wheel_odometry_dead_reckoning():
         odom.update(dt=0.1)
 
     data = odom.read_odometry()
-    # In flat terrain, slip is minimal (~2-3%), so distance traveled should be close to 2.0 * (1 - 0.02) ~= 1.95m
+    # In flat terrain, slip is minimal (~2-3%), so distance traveled is close to ~1.95m
     assert 1.8 < data.pos_x < 2.05
     assert abs(data.pos_y) < 0.05
     assert data.wheel_slip_pct < 10.0

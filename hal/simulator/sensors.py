@@ -20,9 +20,7 @@ class SimulatedCameraSensor(CameraSensor):
     Produces deterministic soil patterns with green weed foliage clusters.
     """
 
-    def __init__(
-        self, width: int = 640, height: int = 480, fps: float = 30.0, seed: int = 42
-    ) -> None:
+    def __init__(self, width: int = 640, height: int = 480, fps: float = 30.0, seed: int = 42) -> None:
         self.width = width
         self.height = height
         self.fps = fps
@@ -37,15 +35,9 @@ class SimulatedCameraSensor(CameraSensor):
 
         # Baseline soil background (dark warm brownish-green soil texture)
         frame = np.zeros((self.height, self.width, 3), dtype=np.uint8)
-        frame[:, :, 0] = self.rng.randint(
-            40, 60, size=(self.height, self.width), dtype=np.uint8
-        )  # R
-        frame[:, :, 1] = self.rng.randint(
-            50, 75, size=(self.height, self.width), dtype=np.uint8
-        )  # G
-        frame[:, :, 2] = self.rng.randint(
-            30, 45, size=(self.height, self.width), dtype=np.uint8
-        )  # B
+        frame[:, :, 0] = self.rng.randint(40, 60, size=(self.height, self.width), dtype=np.uint8)  # R
+        frame[:, :, 1] = self.rng.randint(50, 75, size=(self.height, self.width), dtype=np.uint8)  # G
+        frame[:, :, 2] = self.rng.randint(30, 45, size=(self.height, self.width), dtype=np.uint8)  # B
 
         # Draw furrow lines (vertical-ish perspective)
         for x_furrow in range(50, self.width, 140):
@@ -117,9 +109,7 @@ class SimulatedWheelOdometrySensor(WheelOdometrySensor):
 
     WHEEL_KEYS = ("front_left", "front_right", "rear_left", "rear_right")
 
-    def __init__(
-        self, terrain_model: TerrainModel, imu: SimulatedIMUSensor, seed: int = 42
-    ) -> None:
+    def __init__(self, terrain_model: TerrainModel, imu: SimulatedIMUSensor, seed: int = 42) -> None:
         self.terrain_model = terrain_model
         self.imu = imu
         self.rng = np.random.RandomState(seed)
@@ -150,7 +140,7 @@ class SimulatedWheelOdometrySensor(WheelOdometrySensor):
         total_cmd = 0.0
         total_obs = 0.0
 
-        for idx, wheel in enumerate(self.WHEEL_KEYS):
+        for _idx, wheel in enumerate(self.WHEEL_KEYS):
             cmd_v = self.commanded_speeds[wheel]
             total_cmd += abs(cmd_v)
 
@@ -171,9 +161,7 @@ class SimulatedWheelOdometrySensor(WheelOdometrySensor):
 
         # Calculate wheel slip percentage
         if avg_cmd > 1e-3:
-            self.wheel_slip_pct = float(
-                np.clip(((avg_cmd - avg_obs) / avg_cmd) * 100.0, 0.0, 100.0)
-            )
+            self.wheel_slip_pct = float(np.clip(((avg_cmd - avg_obs) / avg_cmd) * 100.0, 0.0, 100.0))
         else:
             self.wheel_slip_pct = 0.0
 

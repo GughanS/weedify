@@ -1,10 +1,10 @@
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 import numpy as np
 
 
-class TerrainProfile(str, Enum):
+class TerrainProfile(StrEnum):
     """
     Agricultural terrain profiles affecting platform tilt and wheel traction.
     Matches the paper's characterization of farmland conditions:
@@ -34,9 +34,7 @@ class TerrainModel:
     governed by the active TerrainProfile.
     """
 
-    def __init__(
-        self, profile: TerrainProfile = TerrainProfile.FLAT, seed: int = 42
-    ) -> None:
+    def __init__(self, profile: TerrainProfile = TerrainProfile.FLAT, seed: int = 42) -> None:
         self.profile = profile
         self.rng = np.random.RandomState(seed)
 

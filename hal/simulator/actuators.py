@@ -80,9 +80,7 @@ class SimulatedDriveActuator(DriveActuator):
         for wheel, speed in speeds.items():
             if wheel in self.current_speeds:
                 # Clamp within platform velocity envelope
-                clamped_speed = max(
-                    -self.MAX_SPEED_MPS, min(self.MAX_SPEED_MPS, float(speed))
-                )
+                clamped_speed = max(-self.MAX_SPEED_MPS, min(self.MAX_SPEED_MPS, float(speed)))
                 self.current_speeds[wheel] = clamped_speed
 
         return True

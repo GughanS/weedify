@@ -18,9 +18,7 @@ class HALSimulator:
     rocker-suspension chassis.
     """
 
-    def __init__(
-        self, profile: TerrainProfile = TerrainProfile.FLAT, seed: int = 42
-    ) -> None:
+    def __init__(self, profile: TerrainProfile = TerrainProfile.FLAT, seed: int = 42) -> None:
         self.terrain_model = TerrainModel(profile=profile, seed=seed)
         self.camera = SimulatedCameraSensor(seed=seed)
         self.imu = SimulatedIMUSensor(terrain_model=self.terrain_model, seed=seed)
@@ -37,9 +35,7 @@ class HALSimulator:
         """Switch active terrain profile (flat, rutted, muddy)."""
         self.terrain_model.set_profile(profile)
 
-    def command_drive(
-        self, forward_speed: float, turn_yaw_rate_deg_s: float = 0.0
-    ) -> bool:
+    def command_drive(self, forward_speed: float, turn_yaw_rate_deg_s: float = 0.0) -> bool:
         """
         Command rover locomotion.
         Calculates differential wheel speeds for 4 independent drives.

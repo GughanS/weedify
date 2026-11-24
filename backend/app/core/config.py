@@ -10,9 +10,7 @@ class Settings(BaseSettings):
     )
 
     # Rover identity
-    ROVER_ID: str = Field(
-        default="rover-01", description="Identifier for this edge platform instance"
-    )
+    ROVER_ID: str = Field(default="rover-01", description="Identifier for this edge platform instance")
 
     # Database
     DATABASE_URL: str = Field(
@@ -23,17 +21,11 @@ class Settings(BaseSettings):
     # MQTT
     MQTT_BROKER_HOST: str = Field(default="localhost", description="MQTT Broker Host")
     MQTT_BROKER_PORT: int = Field(default=1883, description="MQTT Broker Port")
-    MQTT_USERNAME: str = Field(
-        default="edgeweed_operator", description="Authenticated MQTT Username"
-    )
-    MQTT_PASSWORD: str = Field(
-        default="edgeweed_dev_password", description="Authenticated MQTT Password"
-    )
+    MQTT_USERNAME: str = Field(default="edgeweed_operator", description="Authenticated MQTT Username")
+    MQTT_PASSWORD: str = Field(default="edgeweed_dev_password", description="Authenticated MQTT Password")
 
     # MLOps
-    MLFLOW_TRACKING_URI: str = Field(
-        default="http://localhost:5000", description="MLflow tracking URI"
-    )
+    MLFLOW_TRACKING_URI: str = Field(default="http://localhost:5000", description="MLflow tracking URI")
 
     # Hardware & Simulation
     SIMULATE_HARDWARE: bool = Field(
