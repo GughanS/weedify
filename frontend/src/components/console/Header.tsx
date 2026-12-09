@@ -26,7 +26,7 @@ export const Header: React.FC<HeaderProps> = ({
   const handleTerrainClick = async (profile: TerrainProfileType) => {
     setIsChangingTerrain(true);
     try {
-      await api.setRoverCommand("start", profile, telemetry.rover_id);
+      await api.setRoverCommand("start", profile, `Terrain switched to ${profile}`);
       if (onTerrainChange) onTerrainChange(profile);
     } catch {
       // Local fallback in simulated mode
@@ -40,7 +40,11 @@ export const Header: React.FC<HeaderProps> = ({
     setIsChangingEstop(true);
     const newEstopState = !telemetry.estop_active;
     try {
-      await api.setRoverCommand(newEstopState ? "estop" : "start", undefined, telemetry.rover_id);
+      await api.setRoverCommand(
+        newEstopState ? "e_stop" : "resume",
+        undefined,
+        newEstopState ? "Console E-Stop triggered" : "Console E-Stop released"
+      );
       if (onEstopToggle) onEstopToggle(newEstopState);
     } catch {
       if (onEstopToggle) onEstopToggle(newEstopState);

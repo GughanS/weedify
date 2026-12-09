@@ -102,11 +102,35 @@ export default function MissionConsole() {
     return () => clearInterval(pollInterval);
   }, [loadMissionData]);
 
-  // Trigger demo candidate for user testing
-  const triggerDemoCandidate = () => {
-    const candidateId = Math.floor(Math.random() * 900) + 100;
-    const novelWeeds = ["alopecurus_myosuroides", "stellaria_media", "sinapis_arvensis", "amaranthus_retroflexus"];
+  // Trigger demo candidate for user testing (persists candidate detection in backend when online)
+  const triggerDemoCandidate = async () => {
+    const novelWeeds = [
+      "alopecurus_myosuroides",
+      "stellaria_media",
+      "sinapis_arvensis",
+      "amaranthus_retroflexus",
+    ];
     const randomLabel = novelWeeds[Math.floor(Math.random() * novelWeeds.length)];
+    const bbox: [number, number, number, number] = [0.38, 0.24, 0.28, 0.32];
+    let candidateId = Math.floor(Math.random() * 900) + 100;
+
+    try {
+      const created = await api.createDetection({
+        rover_id: telemetry.rover_id,
+        image_ref: `frames/novel_${Date.now()}.jpg`,
+        class_label: randomLabel,
+        confidence: 0.84,
+        bbox_x: bbox[0],
+        bbox_y: bbox[1],
+        bbox_w: bbox[2],
+        bbox_h: bbox[3],
+        source: "student",
+      });
+      candidateId = created.id;
+      setDetections((prev) => [created, ...prev.slice(0, 19)]);
+    } catch {
+      // Offline mode fallback keeps synthetic ID
+    }
 
     setActiveCandidate({
       detection_id: candidateId,
@@ -114,7 +138,7 @@ export default function MissionConsole() {
       confidence: 0.84,
       similarity_to_prototypes: 0.42,
       consecutive_frames: 4,
-      bbox: [0.38, 0.24, 0.28, 0.32],
+      bbox,
       timestamp: Date.now(),
     });
   };
@@ -122,15 +146,7 @@ export default function MissionConsole() {
   // Handle single-tap confirmation
   const handleConfirmCandidate = async (candidate: NovelCandidate, targetLabel?: string) => {
     const finalSpecies = targetLabel || candidate.candidate_label;
-
-    try {
-      await api.confirmAdaptation(candidate.detection_id, "confirm", finalSpecies);
-    } catch {
-      // Local fallback event
-    }
-
-    // Update local state immediately
-    const newEvent: AdaptationEventItem = {
+    let newEvent: AdaptationEventItem = {
       id: Date.now(),
       rover_id: telemetry.rover_id,
       timestamp: Date.now() / 1000,
@@ -140,6 +156,15 @@ export default function MissionConsole() {
       peak_memory_delta_mb: 0.15,
       confirmation_count_at_trigger: 1,
     };
+
+    try {
+      const res = await api.confirmAdaptation(candidate.detection_id, "confirm", finalSpecies);
+      if ("update_path" in res) {
+        newEvent = res;
+      }
+    } catch {
+      // Local fallback event
+    }
 
     setAdaptationEvents((prev) => [newEvent, ...prev]);
     setRegisteredClasses((prev) => (prev.includes(finalSpecies) ? prev : [...prev, finalSpecies]));

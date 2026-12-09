@@ -90,12 +90,28 @@ class OpenVocabularyDetector:
     """
 
     def __init__(self, onnx_path: str | None = None) -> None:
-        self._path = Path(onnx_path or settings.DETECTOR_ONNX_PATH)
+        resolved = onnx_path
+        if resolved is None:
+            try:
+                from backend.app.services.model_registry import model_registry_client
+
+                resolved = model_registry_client.resolve_active_onnx_path()
+            except Exception:  # noqa: BLE001
+                resolved = settings.DETECTOR_ONNX_PATH
+        self._path = Path(resolved)
         self._session = None
         self._synthetic_rng = np.random.default_rng(42)
         self._using_fallback = False
 
         self._load_model()
+
+    def reload_model(self, onnx_path: str) -> bool:
+        """Hot-reload ONNX session from a new registry artifact path."""
+        self._path = Path(onnx_path)
+        self._session = None
+        self._using_fallback = False
+        self._load_model()
+        return not self._using_fallback
 
     def _load_model(self) -> None:
         """Attempt to load ONNX model; fall back to synthetic generator."""

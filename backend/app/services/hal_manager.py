@@ -1,4 +1,6 @@
 import logging
+import math
+import time
 
 from backend.app.core.config import settings
 from hal.interfaces import (
@@ -35,6 +37,7 @@ class HALManager:
         self.simulate_hardware = settings.SIMULATE_HARDWARE
         self.status = "idle"  # idle | running | paused | e_stopped
         self.last_command = "none"
+        self._sim_elapsed = 0.0
 
         if self.simulate_hardware:
             logger.info("Initializing HAL in SIMULATED mode.")
@@ -55,13 +58,30 @@ class HALManager:
             self.odometry: WheelOdometrySensor = RealWheelOdometrySensor()
             self.spray: SprayActuator = RealSprayActuator()
 
-    def command_rover(self, command: str, reason: str | None = None) -> bool:
+    def set_terrain_profile(self, profile_name: str) -> bool:
+        """Switch simulated terrain profile (flat | rutted | muddy)."""
+        if not self.sim:
+            return False
+        profile = TerrainProfile(profile_name)
+        self.sim.set_terrain_profile(profile)
+        logger.info("Switched simulated terrain profile to %s", profile.value)
+        return True
+
+    def command_rover(
+        self,
+        command: str,
+        reason: str | None = None,
+        terrain_profile: str | None = None,
+    ) -> bool:
         """
         Execute platform command (start, pause, e_stop, resume).
         Applies safety rules: stopped-and-safe on uncertainty or E-stop.
         """
         self.last_command = command
         logger.info("Command received: %s (reason: %s)", command, reason)
+
+        if terrain_profile is not None:
+            self.set_terrain_profile(terrain_profile)
 
         if command == "e_stop":
             self.status = "e_stopped"
@@ -94,7 +114,11 @@ class HALManager:
     def tick_simulation(self, dt: float = 0.1) -> None:
         """Advance simulator physics by dt seconds if in simulation mode."""
         if self.sim and self.status == "running":
-            self.sim.step(dt=dt)
+            self._sim_elapsed += dt
+            # Gentle field-row traversal curve so dead-reckoned map stays inside local plot
+            yaw_rate = math.sin(self._sim_elapsed * 0.25) * 22.0 + 10.0
+            self.sim.step(dt=dt, yaw_rate_deg_s=yaw_rate)
+            self._last_tick = time.time()
 
 
 hal_manager = HALManager()

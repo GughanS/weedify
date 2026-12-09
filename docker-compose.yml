@@ -52,7 +52,7 @@ services:
       --host 0.0.0.0
       --port 5000
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5000/"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/')"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -92,6 +92,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./mlops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./mlops/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports:
       - "9090:9090"
     depends_on:

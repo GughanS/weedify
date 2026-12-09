@@ -3,6 +3,7 @@ import time
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.core.metrics import SPRAY_DECISIONS_TOTAL, TERRAIN_GATE_SUPPRESSIONS_TOTAL
 from backend.app.models.entities import SprayDecision
 from backend.app.schemas.domain import SprayDecisionCreate, SprayReportResponse
 from backend.app.services.hal_manager import hal_manager
@@ -49,7 +50,21 @@ class SprayService:
             timestamp=spray_record.timestamp,
         )
 
+        # Update Prometheus metrics
+        terrain_label = "suppressed" if terrain_gate_active else "nominal"
+        SPRAY_DECISIONS_TOTAL.labels(decision=decision, terrain_state=terrain_label).inc()
+        if terrain_gate_active and payload.decision == "spray":
+            TERRAIN_GATE_SUPPRESSIONS_TOTAL.labels(reason="spray_decision").inc()
+
         return spray_record
+
+    async def list_spray_decisions(
+        self, session: AsyncSession, limit: int = 50, offset: int = 0
+    ) -> list[SprayDecision]:
+        """List recent simulated spray decision logs."""
+        stmt = select(SprayDecision).order_by(SprayDecision.timestamp.desc()).offset(offset).limit(limit)
+        result = await session.execute(stmt)
+        return list(result.scalars().all())
 
     async def generate_report(self, session: AsyncSession) -> SprayReportResponse:
         """Generate aggregate report of all spray decisions and gate suppressions."""

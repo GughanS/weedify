@@ -1,0 +1,29 @@
+groups:
+  - name: edge_weed_reliability_and_safety
+    rules:
+      - alert: EdgeWeedBackendDown
+        expr: up{job="edge-weed-backend"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Edge Weed detection/backend pipeline is down"
+          description: "Prometheus cannot scrape /metrics from backend:8000 for 15s."
+
+      - alert: EdgeWeedMQTTDisconnected
+        expr: edge_weed_mqtt_connected == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Edge Weed MQTT broker link disconnected"
+          description: "Rover telemetry bridge has lost connectivity to Mosquitto for >30s; operating in stopped-and-safe / local fallback."
+
+      - alert: EdgeWeedTelemetryLoopStalled
+        expr: edge_weed_telemetry_loop_hz < 2
+        for: 20s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Telemetry loop frequency dropped below 2 Hz"
+          description: "Expected 10 Hz HAL telemetry polling rate; current rate is {{ $value }} Hz."

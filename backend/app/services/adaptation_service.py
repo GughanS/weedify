@@ -31,6 +31,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai.adaptation.prototype_store import prototype_store
 from ai.adaptation.slow_injection import slow_injection_path
 from ai.adaptation.tano_fallback import tano_fallback
+from backend.app.core.metrics import (
+    ACTIVE_PROTOTYPES_COUNT,
+    ADAPTATION_EVENTS_TOTAL,
+    ADAPTATION_LATENCY_SECONDS,
+)
 from backend.app.models.entities import AdaptationEvent, ClassPrototype, Detection
 from backend.app.schemas.domain import AdaptationConfirmRequest
 
@@ -103,6 +108,9 @@ class AdaptationService:
             confirmed_count = 1
 
         fast_elapsed_ms = (time.perf_counter() - start_time) * 1000.0
+        ADAPTATION_EVENTS_TOTAL.labels(update_path="fast_prototype").inc()
+        ADAPTATION_LATENCY_SECONDS.labels(update_path="fast_prototype").observe(fast_elapsed_ms / 1000.0)
+        ACTIVE_PROTOTYPES_COUNT.set(len(prototype_store.class_names()))
 
         # Record initial AdaptationEvent with fast_prototype path
         event = AdaptationEvent(
@@ -154,6 +162,8 @@ class AdaptationService:
 
         # Update the event record with the final path and slow-path metrics
         total_elapsed_ms = (time.perf_counter() - start_time) * 1000.0
+        ADAPTATION_EVENTS_TOTAL.labels(update_path=final_path).inc()
+        ADAPTATION_LATENCY_SECONDS.labels(update_path=final_path).observe(slow_result.latency_ms / 1000.0)
         event.update_path = final_path
         event.latency_ms = round(total_elapsed_ms, 2)
         event.peak_memory_delta_mb = slow_result.peak_memory_delta_mb

@@ -48,6 +48,7 @@ from __future__ import annotations
 import argparse
 import logging
 import math
+import os
 import time
 from pathlib import Path
 
@@ -187,6 +188,55 @@ class DistillationDataset(Dataset):
 # ---------------------------------------------------------------------------
 
 
+def _log_to_mlflow(
+    output_path: Path,
+    epochs: int,
+    batch_size: int,
+    lr: float,
+    best_loss: float,
+    mlflow_uri: str | None = None,
+) -> None:
+    """Optionally log training run and register the ONNX model in MLflow."""
+    try:
+        import mlflow
+    except ImportError:
+        logger.info("mlflow package not installed; skipping MLflow run logging.")
+        return
+
+    uri = mlflow_uri or os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000")
+    try:
+        mlflow.set_tracking_uri(uri)
+        mlflow.set_experiment("edge-weed-distillation")
+        with mlflow.start_run(run_name="yolov8n_distill"):
+            mlflow.log_params(
+                {
+                    "teacher": "clip-vit-b16+grounding-dino",
+                    "student": "yolov8n",
+                    "embed_dim": EMBED_DIM,
+                    "epochs": epochs,
+                    "batch_size": batch_size,
+                    "lr": lr,
+                }
+            )
+            mlflow.log_metric("best_distill_loss", best_loss)
+            mlflow.log_artifact(str(output_path), artifact_path="onnx_model")
+            client = mlflow.tracking.MlflowClient()
+            model_name = "yolov8n_distilled"
+            try:
+                client.create_registered_model(model_name)
+            except Exception:  # noqa: BLE001
+                pass
+            run_id = mlflow.active_run().info.run_id
+            client.create_model_version(
+                name=model_name,
+                source=str(output_path),
+                run_id=run_id,
+            )
+        logger.info("Logged distillation run and registered %s in MLflow (%s)", model_name, uri)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to log to MLflow (%s): %s", uri, exc)
+
+
 def train(
     data_dir: str,
     output_dir: str,
@@ -195,6 +245,7 @@ def train(
     lr: float = 1e-4,
     device: str | None = None,
     num_workers: int = 4,
+    mlflow_uri: str | None = None,
 ) -> Path:
     """Run distillation training and export to ONNX.
 
@@ -300,6 +351,14 @@ def train(
         export_params=True,
     )
     logger.info("ONNX export complete: path=%s best_loss=%.6f", output_path, best_loss)
+    _log_to_mlflow(
+        output_path=output_path,
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        best_loss=best_loss,
+        mlflow_uri=mlflow_uri,
+    )
     return output_path
 
 

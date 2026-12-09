@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.db.session import get_db
@@ -10,6 +10,17 @@ from backend.app.schemas.domain import (
 from backend.app.services.spray_service import spray_service
 
 router = APIRouter(prefix="/spray-decisions", tags=["Spray Decisions"])
+
+
+@router.get("", response_model=list[SprayDecisionResponse])
+async def list_spray_decisions(
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    session: AsyncSession = Depends(get_db),
+) -> list[SprayDecisionResponse]:
+    """List recent simulated spray decisions (audit log only, no actuation)."""
+    records = await spray_service.list_spray_decisions(session=session, limit=limit, offset=offset)
+    return [SprayDecisionResponse.model_validate(r) for r in records]
 
 
 @router.post("", response_model=SprayDecisionResponse, status_code=status.HTTP_201_CREATED)

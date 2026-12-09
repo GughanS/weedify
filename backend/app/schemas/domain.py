@@ -88,6 +88,9 @@ class RoverCommandRequest(BaseModel):
         ..., description="Command to issue to rover platform"
     )
     reason: str | None = Field(default=None, max_length=256)
+    terrain_profile: Literal["flat", "rutted", "muddy"] | None = Field(
+        default=None, description="Optional simulated terrain profile switch"
+    )
 
 
 class RoverStatusResponse(BaseModel):

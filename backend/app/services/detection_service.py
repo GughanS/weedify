@@ -37,6 +37,12 @@ from ai.adaptation.tano_fallback import tano_fallback
 from ai.gating.novelty_gate import NoveltyGate
 from ai.gating.terrain_gate import IMUSnapshot, OdomSnapshot, TerrainGate
 from ai.inference.detector import detector
+from backend.app.core.metrics import (
+    ACTIVE_PROTOTYPES_COUNT,
+    DETECTIONS_TOTAL,
+    INFERENCE_LATENCY_SECONDS,
+    TERRAIN_GATE_SUPPRESSIONS_TOTAL,
+)
 from backend.app.models.entities import Detection, Rover
 from backend.app.schemas.domain import DetectionCreate
 
@@ -87,6 +93,7 @@ class DetectionService:
         session.add(detection)
         await session.commit()
         await session.refresh(detection)
+        DETECTIONS_TOTAL.labels(class_label=detection.class_label, is_novel="false").inc()
         return detection
 
     async def list_detections(
@@ -144,10 +151,13 @@ class DetectionService:
         """
         frame_id = _next_frame_id()
         persisted: list[Detection] = []
+        t0 = time.perf_counter()
 
         # 1. Terrain gate — safety check before any AI
         suppressed, reason = _terrain_gate.evaluate(imu, odom)
         if suppressed:
+            supp_label = "slip" if reason and "slip" in reason else "tilt"
+            TERRAIN_GATE_SUPPRESSIONS_TOTAL.labels(reason=supp_label).inc()
             # Queue every raw detection for re-evaluation after stabilisation
             raw_detections = detector.detect(frame)
             for det in raw_detections:
@@ -156,6 +166,7 @@ class DetectionService:
                     detection=det,
                     reason=reason or "terrain_suppressed",
                 )
+            INFERENCE_LATENCY_SECONDS.observe(time.perf_counter() - t0)
             logger.warning(
                 '{"component": "detection_service", "severity": "WARNING", '
                 '"message": "frame suppressed by terrain gate", '
@@ -202,6 +213,7 @@ class DetectionService:
             rec = await self._persist_detection(session, rover_id, det, label, novel, image_ref)
             persisted.append(rec)
 
+        INFERENCE_LATENCY_SECONDS.observe(time.perf_counter() - t0)
         return persisted
 
     # ------------------------------------------------------------------
@@ -294,6 +306,8 @@ class DetectionService:
         session.add(detection)
         await session.commit()
         await session.refresh(detection)
+        DETECTIONS_TOTAL.labels(class_label=label, is_novel=str(is_novel).lower()).inc()
+        ACTIVE_PROTOTYPES_COUNT.set(len(prototype_store.class_names()))
 
         logger.info(
             '{"component": "detection_service", "severity": "INFO", '

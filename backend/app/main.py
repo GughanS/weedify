@@ -3,9 +3,9 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
-from prometheus_client import make_asgi_app
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from backend.app.api import (
     adaptation_router,
@@ -90,9 +90,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 # Prometheus metrics scrape endpoint
-metrics_app = make_asgi_app()
-app.mount("/metrics", metrics_app)
+@app.get("/metrics", tags=["Observability"], include_in_schema=True)
+async def prometheus_metrics() -> Response:
+    """Expose Prometheus metrics in OpenMetrics/text exposition format."""
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
 
 # Register API routers under /api
 app.include_router(health_router, prefix="/api")

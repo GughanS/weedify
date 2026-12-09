@@ -29,7 +29,11 @@ async def command_rover(request: RoverCommandRequest) -> RoverStatusResponse:
     Issue platform command: start | pause | e_stop | resume.
     E-stop immediately locks out drive actuators.
     """
-    hal_manager.command_rover(command=request.command, reason=request.reason)
+    hal_manager.command_rover(
+        command=request.command,
+        reason=request.reason,
+        terrain_profile=request.terrain_profile,
+    )
 
     profile_name = hal_manager.sim.terrain_model.profile.value if hal_manager.sim else "hardware"
 
