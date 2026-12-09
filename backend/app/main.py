@@ -2,13 +2,17 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from ai.adaptation.prototype_store import prototype_store
+from ai.adaptation.slow_injection import slow_injection_path
 from backend.app.api import (
     adaptation_router,
+    config_router,
     detections_router,
     health_router,
     models_router,
@@ -18,6 +22,8 @@ from backend.app.api import (
 )
 from backend.app.core.config import settings
 from backend.app.core.logging import setup_logging
+from backend.app.core.persistence import recover_in_progress_state
+from backend.app.core.runtime_config import runtime_config
 from backend.app.db.base import Base
 from backend.app.db.session import async_session_maker, engine
 from backend.app.services.mqtt_service import mqtt_service
@@ -47,9 +53,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     setup_logging()
     logger.info("Starting Edge Weed Backend (Rover ID: %s)", settings.ROVER_ID)
 
-    # Initialize database tables
+    # Load externalized runtime thresholds
+    runtime_config.reload()
+
+    # Initialize database tables and execute power-loss state recovery
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+    state_dir = Path("models/state")
+    async with async_session_maker() as session:
+        await recover_in_progress_state(session=session, state_dir=state_dir)
+
+    prototype_store.load_safe(state_dir / "prototypes.json")
+    slow_injection_path.adapter.load_safe(state_dir / "adapter.npz")
 
     # Connect to authenticated MQTT broker
     mqtt_service.start()
@@ -106,3 +122,4 @@ app.include_router(detections_router, prefix="/api")
 app.include_router(adaptation_router, prefix="/api")
 app.include_router(spray_router, prefix="/api")
 app.include_router(models_router, prefix="/api")
+app.include_router(config_router, prefix="/api")

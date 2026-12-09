@@ -14,6 +14,7 @@ from backend.app.core.metrics import (
     TILT_DEGREES,
     WHEEL_SLIP_PCT,
 )
+from backend.app.core.runtime_config import runtime_config
 from backend.app.models.entities import Rover, TelemetryReading
 from backend.app.schemas.domain import TerrainStateResponse
 from backend.app.services.hal_manager import hal_manager
@@ -36,22 +37,23 @@ class TelemetryService:
         Evaluate terrain-aware gate criteria:
         Suppresses confirmation and spray when tilt or wheel slip exceeds configured threshold.
         """
+        cfg = runtime_config.get_thresholds()
         reasons = []
         is_active = False
 
-        if tilt_deg >= settings.TERRAIN_TILT_THRESHOLD_DEG:
+        if tilt_deg >= cfg.terrain_tilt_threshold_deg:
             is_active = True
             msg = (
                 f"Instantaneous tilt ({tilt_deg:.1f}°) exceeds "
-                f"safety threshold ({settings.TERRAIN_TILT_THRESHOLD_DEG:.1f}°)"
+                f"safety threshold ({cfg.terrain_tilt_threshold_deg:.1f}°)"
             )
             reasons.append(msg)
 
-        if wheel_slip_pct >= settings.WHEEL_SLIP_THRESHOLD_PCT:
+        if wheel_slip_pct >= cfg.wheel_slip_threshold_pct:
             is_active = True
             msg = (
                 f"Wheel slip ({wheel_slip_pct:.1f}%) exceeds "
-                f"traction threshold ({settings.WHEEL_SLIP_THRESHOLD_PCT:.1f}%)"
+                f"traction threshold ({cfg.wheel_slip_threshold_pct:.1f}%)"
             )
             reasons.append(msg)
 
@@ -103,7 +105,8 @@ class TelemetryService:
         MQTT_CONNECTED.set(1.0 if mqtt_service.is_connected else 0.0)
 
         if gate_active and not self._last_gate_active:
-            supp_label = "slip" if odom_data.wheel_slip_pct >= settings.WHEEL_SLIP_THRESHOLD_PCT else "tilt"
+            cfg = runtime_config.get_thresholds()
+            supp_label = "slip" if odom_data.wheel_slip_pct >= cfg.wheel_slip_threshold_pct else "tilt"
             TERRAIN_GATE_SUPPRESSIONS_TOTAL.labels(reason=supp_label).inc()
         self._last_gate_active = gate_active
 

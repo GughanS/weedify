@@ -35,7 +35,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.core.config import settings
+from backend.app.core.runtime_config import runtime_config
 
 logger = logging.getLogger(__name__)
 
@@ -104,17 +104,9 @@ class TerrainGate:
         tilt_threshold_deg: float | None = None,
         slip_threshold_pct: float | None = None,
     ) -> None:
-        self._tilt_thresh = (
-            tilt_threshold_deg if tilt_threshold_deg is not None else settings.TERRAIN_TILT_THRESHOLD_DEG
-        )
-        self._slip_thresh = (
-            slip_threshold_pct if slip_threshold_pct is not None else settings.WHEEL_SLIP_THRESHOLD_PCT
-        )
+        self._tilt_override = tilt_threshold_deg
+        self._slip_override = slip_threshold_pct
         self._queue: list[QueuedItem] = []
-
-    # ------------------------------------------------------------------
-    # Core evaluation
-    # ------------------------------------------------------------------
 
     def evaluate(
         self,
@@ -136,24 +128,30 @@ class TerrainGate:
             ``(suppressed, reason)`` — reason is a human-readable string
             when suppressed, None otherwise.
         """
+        cfg = runtime_config.get_thresholds()
+        tilt_thresh = (
+            self._tilt_override if self._tilt_override is not None else cfg.terrain_tilt_threshold_deg
+        )
+        slip_thresh = self._slip_override if self._slip_override is not None else cfg.wheel_slip_threshold_pct
+
         # Tilt check
         pitch_abs = abs(imu.pitch_deg)
         roll_abs = abs(imu.roll_deg)
-        if pitch_abs > self._tilt_thresh:
-            reason = f"tilt_suppressed:pitch={pitch_abs:.1f}deg>threshold={self._tilt_thresh:.1f}deg"
+        if pitch_abs > tilt_thresh:
+            reason = f"tilt_suppressed:pitch={pitch_abs:.1f}deg>threshold={tilt_thresh:.1f}deg"
             self._log_suppression(reason, imu, odom)
             return (True, reason)
-        if roll_abs > self._tilt_thresh:
-            reason = f"tilt_suppressed:roll={roll_abs:.1f}deg>threshold={self._tilt_thresh:.1f}deg"
+        if roll_abs > tilt_thresh:
+            reason = f"tilt_suppressed:roll={roll_abs:.1f}deg>threshold={tilt_thresh:.1f}deg"
             self._log_suppression(reason, imu, odom)
             return (True, reason)
 
         # Wheel-slip check
         worst_wheel, worst_slip = self._max_slip(odom)
-        if worst_slip > self._slip_thresh:
+        if worst_slip > slip_thresh:
             reason = (
                 f"slip_suppressed:wheel={worst_wheel},slip={worst_slip:.1f}pct"
-                f">threshold={self._slip_thresh:.1f}pct"
+                f">threshold={slip_thresh:.1f}pct"
             )
             self._log_suppression(reason, imu, odom)
             return (True, reason)

@@ -34,14 +34,17 @@ event is processed sequentially by a background task dispatched from
 
 from __future__ import annotations
 
+import io
 import logging
 import time
 import tracemalloc
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
-from backend.app.core.config import settings
+from backend.app.core.persistence import atomic_write_bytes
+from backend.app.core.runtime_config import runtime_config
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +95,30 @@ class LowRankAdapter:
     def memory_bytes(self) -> int:
         """Return total bytes occupied by adapter matrices."""
         return self.A.nbytes + self.B.nbytes
+
+    def save_atomic(self, path: str | Path) -> Path:
+        """Atomically persist adapter matrices A and B without partial writes."""
+        buf = io.BytesIO()
+        np.savez(buf, A=self.A, B=self.B)
+        return atomic_write_bytes(path, buf.getvalue())
+
+    def load_safe(self, path: str | Path) -> bool:
+        """Safely load adapter matrices from checkpoint; ignores missing/corrupt files."""
+        src = Path(path)
+        if not src.exists():
+            return False
+        try:
+            with np.load(src) as data:
+                a = np.asarray(data["A"], dtype=np.float32)
+                b = np.asarray(data["B"], dtype=np.float32)
+                if a.shape != (self.embed_dim, self.rank) or b.shape != (self.rank, self.embed_dim):
+                    return False
+                self.A = a
+                self.B = b
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to load adapter checkpoint %s safely: %s", src, exc)
+            return False
 
 
 # ---------------------------------------------------------------------------
@@ -145,9 +172,7 @@ class SlowInjectionPath:
     """
 
     def __init__(self, memory_budget_mb: float | None = None) -> None:
-        self._budget_mb = (
-            memory_budget_mb if memory_budget_mb is not None else settings.SLOW_INJECTION_MEMORY_BUDGET_MB
-        )
+        self._budget_override = memory_budget_mb
         self._adapter = LowRankAdapter()
         # Maps class_name → list of L2-normalised exemplar embeddings
         self._exemplars: dict[str, list[np.ndarray]] = {}
@@ -216,9 +241,14 @@ class SlowInjectionPath:
         finally:
             tracemalloc.stop()
 
+        budget_mb = (
+            self._budget_override
+            if self._budget_override is not None
+            else runtime_config.get_thresholds().slow_injection_memory_budget_mb
+        )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         peak_mb = peak_bytes / (1024**2)
-        tano = peak_mb > self._budget_mb
+        tano = peak_mb > budget_mb
 
         result = SlowInjectionResult(
             class_name=class_name,
@@ -236,7 +266,7 @@ class SlowInjectionPath:
                 '"latency_ms": %.2f}',
                 class_name,
                 peak_mb,
-                self._budget_mb,
+                budget_mb,
                 elapsed_ms,
             )
         else:

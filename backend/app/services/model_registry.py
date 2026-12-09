@@ -1,12 +1,12 @@
 """
-MLflow Model Registry client with offline local-disk fallback.
+MLflow Model Registry client with offline local-disk fallback and rollback.
 
 Edge Weed operates fully offline in the field.  When connected to an
 MLflow tracking server (e.g., via docker-compose or staging), this client
 queries the latest active/Production model version from the registry and
 resolves its ONNX artifact path.  When MLflow is unreachable or has no
-registered versions yet, it falls back deterministically to the local
-``settings.DETECTOR_ONNX_PATH`` configuration (or the active row in DB).
+registered versions yet, it falls back cleanly to the active ``ModelVersion``
+DB row or ``settings.DETECTOR_ONNX_PATH``.
 """
 
 from __future__ import annotations
@@ -17,8 +17,13 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from fastapi import HTTPException
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ai.inference.detector import detector
 from backend.app.core.config import settings
+from backend.app.models.entities import ModelVersion
 from backend.app.schemas.domain import ModelVersionResponse
 
 logger = logging.getLogger("backend.services.model_registry")
@@ -28,7 +33,7 @@ DEFAULT_MODEL_VERSION = "v1.0.0-int8"
 
 
 class ModelRegistryClient:
-    """Queries MLflow REST API for the active student ONNX model with local fallback."""
+    """Queries MLflow REST API for active student ONNX models with local DB rollback."""
 
     def __init__(
         self,
@@ -50,12 +55,26 @@ class ModelRegistryClient:
             return self._cached_active.onnx_path
         return settings.DETECTOR_ONNX_PATH
 
-    async def get_active_model(self) -> ModelVersionResponse:
+    async def get_active_model(self, session: AsyncSession | None = None) -> ModelVersionResponse:
         """
-        Fetch the active student model version from the MLflow registry.
-        Falls back cleanly to local configured model metadata if MLflow is offline
-        or no registered version exists yet.
+        Fetch the active student model version:
+          1. Prefer an explicitly pinned active row in ``model_versions`` if present.
+          2. Otherwise query the MLflow registry.
+          3. Fall back cleanly to cached or local configured metadata.
         """
+        if session is not None:
+            stmt = (
+                select(ModelVersion)
+                .where(ModelVersion.is_active.is_(True))
+                .order_by(ModelVersion.registered_at.desc(), ModelVersion.id.desc())
+                .limit(1)
+            )
+            db_active = (await session.execute(stmt)).scalar_one_or_none()
+            if db_active is not None:
+                resp = ModelVersionResponse.model_validate(db_active)
+                self._cached_active = resp
+                return resp
+
         try:
             async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
                 resp = await client.get(
@@ -79,6 +98,98 @@ class ModelRegistryClient:
             )
 
         return self._local_fallback()
+
+    async def list_versions(self, session: AsyncSession) -> list[ModelVersionResponse]:
+        """List all model versions registered in the local DB registry."""
+        stmt = select(ModelVersion).order_by(ModelVersion.id.desc())
+        rows = (await session.execute(stmt)).scalars().all()
+        return [ModelVersionResponse.model_validate(r) for r in rows]
+
+    async def register_version(
+        self,
+        session: AsyncSession,
+        version: str,
+        onnx_path: str,
+        mlflow_run_id: str | None = None,
+        activate: bool = True,
+    ) -> ModelVersionResponse:
+        """Register a versioned model entry and optionally promote it atomically."""
+        try:
+            if activate:
+                await session.execute(update(ModelVersion).values(is_active=False))
+
+            row = ModelVersion(
+                model_name=self.model_name,
+                version=version,
+                mlflow_run_id=mlflow_run_id,
+                onnx_path=onnx_path,
+                registered_at=datetime.now(UTC),
+                is_active=activate,
+            )
+            session.add(row)
+            await session.commit()
+            await session.refresh(row)
+        except Exception:
+            await session.rollback()
+            raise
+
+        resp = ModelVersionResponse.model_validate(row)
+        if activate:
+            detector.reload_model(onnx_path)
+            self._cached_active = resp
+            logger.info("Activated model version %s (%s)", version, onnx_path)
+        return resp
+
+    async def rollback(
+        self,
+        session: AsyncSession,
+        target_version: str | None = None,
+    ) -> ModelVersionResponse:
+        """
+        Roll back the active student model to ``target_version`` (or the most
+        recent inactive version) atomically and hot-reload the detector.
+        """
+        stmt = select(ModelVersion).order_by(ModelVersion.id.desc())
+        rows = list((await session.execute(stmt)).scalars().all())
+        if not rows:
+            raise HTTPException(status_code=404, detail="No registered model versions available for rollback")
+
+        target: ModelVersion | None = None
+        if target_version is not None:
+            for row in rows:
+                if row.version == target_version:
+                    target = row
+                    break
+            if target is None:
+                raise HTTPException(status_code=404, detail=f"Model version '{target_version}' not found")
+        else:
+            for row in rows:
+                if not row.is_active:
+                    target = row
+                    break
+            if target is None:
+                raise HTTPException(
+                    status_code=409, detail="No previous inactive model version to roll back to"
+                )
+
+        try:
+            await session.execute(update(ModelVersion).values(is_active=False))
+            target.is_active = True
+            await session.commit()
+            await session.refresh(target)
+        except Exception:
+            await session.rollback()
+            raise
+
+        detector.reload_model(target.onnx_path)
+        resp = ModelVersionResponse.model_validate(target)
+        self._cached_active = resp
+        logger.warning(
+            "Model rollback executed: active version is now %s (%s)",
+            target.version,
+            target.onnx_path,
+        )
+        return resp
 
     @staticmethod
     def _select_preferred_version(versions: list[dict[str, Any]]) -> dict[str, Any] | None:

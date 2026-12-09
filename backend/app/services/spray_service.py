@@ -37,9 +37,13 @@ class SprayService:
             pos_x=payload.pos_x,
             pos_y=payload.pos_y,
         )
-        session.add(spray_record)
-        await session.commit()
-        await session.refresh(spray_record)
+        try:
+            session.add(spray_record)
+            await session.commit()
+            await session.refresh(spray_record)
+        except Exception:
+            await session.rollback()
+            raise
 
         # Record into HAL simulated spray actuator audit log
         hal_manager.spray.record_spray_decision(

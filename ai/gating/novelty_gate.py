@@ -36,7 +36,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ai.adaptation.prototype_store import PrototypeStore
-from backend.app.core.config import settings
+from backend.app.core.runtime_config import runtime_config
 
 logger = logging.getLogger(__name__)
 
@@ -103,12 +103,8 @@ class NoveltyGate:
         max_region_age_frames: int = 30,
     ) -> None:
         self._store = prototype_store
-        self._threshold = (
-            novelty_threshold if novelty_threshold is not None else settings.NOVELTY_COSINE_THRESHOLD
-        )
-        self._n_frames = (
-            consistency_frames if consistency_frames is not None else settings.TEMPORAL_CONSISTENCY_FRAMES
-        )
+        self._threshold_override = novelty_threshold
+        self._n_frames_override = consistency_frames
         self._max_drift = max_spatial_drift
         self._max_age = max_region_age_frames
 
@@ -185,9 +181,19 @@ class NoveltyGate:
         bool
             True ↔ semantically novel AND temporally consistent.
         """
+        cfg = runtime_config.get_thresholds()
+        threshold = (
+            self._threshold_override if self._threshold_override is not None else cfg.novelty_cosine_threshold
+        )
+        n_frames = (
+            self._n_frames_override
+            if self._n_frames_override is not None
+            else cfg.temporal_consistency_frames
+        )
+
         # Criterion 1: semantic novelty
         _, max_sim = self._store.match(embedding)
-        semantically_novel = max_sim < self._threshold
+        semantically_novel = max_sim < threshold
 
         # Criterion 2: temporal consistency
         key = self._find_track_key(bbox_center)
@@ -195,7 +201,7 @@ class NoveltyGate:
             consecutive = self._tracks[key].consecutive_count
         else:
             consecutive = 0
-        temporally_consistent = consecutive >= self._n_frames
+        temporally_consistent = consecutive >= n_frames
 
         novel = semantically_novel and temporally_consistent
 
@@ -205,9 +211,9 @@ class NoveltyGate:
             '"max_sim": %.4f, "threshold": %.2f, "consecutive": %d, '
             '"min_frames": %d, "result": %s, "frame_id": %d}',
             max_sim,
-            self._threshold,
+            threshold,
             consecutive,
-            self._n_frames,
+            n_frames,
             novel,
             frame_id,
         )

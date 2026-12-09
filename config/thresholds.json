@@ -1,0 +1,7 @@
+{
+  "novelty_cosine_threshold": 0.65,
+  "slow_injection_memory_budget_mb": 512.0,
+  "temporal_consistency_frames": 3,
+  "terrain_tilt_threshold_deg": 15.0,
+  "wheel_slip_threshold_pct": 25.0
+}

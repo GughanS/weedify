@@ -16,10 +16,14 @@ run in the event-loop thread without blocking.  If the exemplar volume grows
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
+from pathlib import Path
 
 import numpy as np
+
+from backend.app.core.persistence import atomic_write_json
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +168,41 @@ class PrototypeStore:
         """True if no classes have been registered yet."""
         with self._lock:
             return len(self._sums) == 0
+
+    def save_atomic(self, path: str | Path) -> Path:
+        """Atomically persist prototype sums and counts to disk."""
+        with self._lock:
+            payload = {
+                "embed_dim": self._embed_dim,
+                "counts": dict(self._counts),
+                "sums": {k: v.tolist() for k, v in self._sums.items()},
+            }
+        return atomic_write_json(path, payload)
+
+    def load_safe(self, path: str | Path) -> bool:
+        """Safely restore prototype bank from JSON checkpoint; returns False if missing/corrupt."""
+        src = Path(path)
+        if not src.exists():
+            return False
+        try:
+            data = json.loads(src.read_text(encoding="utf-8"))
+            if data.get("embed_dim") != self._embed_dim:
+                return False
+            loaded_sums = {
+                cls: np.asarray(vec, dtype=np.float64)
+                for cls, vec in data.get("sums", {}).items()
+                if len(vec) == self._embed_dim
+            }
+            loaded_counts = {
+                cls: int(cnt) for cls, cnt in data.get("counts", {}).items() if cls in loaded_sums
+            }
+            with self._lock:
+                self._sums = loaded_sums
+                self._counts = loaded_counts
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to load prototype checkpoint %s safely: %s", src, exc)
+            return False
 
 
 # Module-level singleton imported by detection_service and adaptation_service

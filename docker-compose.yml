@@ -73,6 +73,8 @@ services:
       - SIMULATE_HARDWARE=true
     ports:
       - "8000:8000"
+    volumes:
+      - ./config:/app/config
     depends_on:
       postgres:
         condition: service_healthy
@@ -127,6 +129,33 @@ services:
       - NEXT_PUBLIC_API_URL=http://localhost:8000
       - NEXT_PUBLIC_WS_URL=ws://localhost:8000/api/telemetry/live
     depends_on:
+      backend:
+        condition: service_healthy
+
+  staging-integration:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: edgeweed-staging-integration
+    profiles: ["staging"]
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:///./staging_test.db
+      - MQTT_BROKER_HOST=mosquitto
+      - MQTT_BROKER_PORT=1883
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - SIMULATE_HARDWARE=true
+    command: ["pytest", "-v", "--tb=short"]
+    volumes:
+      - ./mlops:/app/mlops:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
       backend:
         condition: service_healthy
 

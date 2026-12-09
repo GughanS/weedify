@@ -58,6 +58,7 @@ yarn-error.log*
 # Database & Storage
 *.sqlite3
 *.db
+models/state/
 postgres_data/
 mosquitto_data/
 mosquitto_log/

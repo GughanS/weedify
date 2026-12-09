@@ -26,18 +26,31 @@ class RealCameraSensor(CameraSensor):
         self.width = width
         self.height = height
         self.frame_id = 0
+        self.fault_count = 0
+        self.degraded_reason: str | None = None
         self._is_healthy = False
         self._init_device()
+
+    @property
+    def is_healthy(self) -> bool:
+        """Whether the camera subsystem is operating normally."""
+        return self._is_healthy
 
     def _init_device(self) -> None:
         try:
             # On embedded Jetson, this wraps V4L2 or GStreamer pipeline
-            # Stub initialization for hardware binding
             self._is_healthy = True
+            self.degraded_reason = None
             logger.info("RealCameraSensor initialized on device %s", self.device_id)
         except Exception as e:  # noqa: BLE001
             self._is_healthy = False
+            self.fault_count += 1
+            self.degraded_reason = str(e)
             logger.error("Camera hardware fault during init: %s. Degraded.", str(e))
+
+    def _capture_raw(self) -> np.ndarray:
+        """Low-level driver hook overridden or bound to V4L2/GStreamer on Jetson."""
+        return np.zeros((self.height, self.width, 3), dtype=np.uint8)
 
     def read_frame(self) -> FrameData | None:
         """Fetch real camera frame. Returns None safely if hardware fault occurs."""
@@ -46,8 +59,7 @@ class RealCameraSensor(CameraSensor):
 
         try:
             self.frame_id += 1
-            # Fallback zero-frame if hardware capture pipeline not active on host
-            frame = np.zeros((self.height, self.width, 3), dtype=np.uint8)
+            frame = self._capture_raw()
             return FrameData(
                 timestamp=time.time(),
                 frame_id=self.frame_id,
@@ -56,7 +68,10 @@ class RealCameraSensor(CameraSensor):
                 height=self.height,
             )
         except Exception as e:  # noqa: BLE001
-            logger.error("RealCameraSensor frame capture fault: %s", str(e))
+            self._is_healthy = False
+            self.fault_count += 1
+            self.degraded_reason = str(e)
+            logger.error("RealCameraSensor frame capture fault: %s. Subsystem degraded.", str(e))
             return None
 
 
@@ -69,6 +84,8 @@ class RealIMUSensor(IMUSensor):
     def __init__(self, i2c_bus: int = 1, i2c_address: int = 0x68) -> None:
         self.i2c_bus = i2c_bus
         self.i2c_address = i2c_address
+        self.fault_count = 0
+        self.degraded_reason: str | None = None
         self._is_healthy = False
         self._last_good_data = IMUData(
             timestamp=time.time(),
@@ -79,9 +96,15 @@ class RealIMUSensor(IMUSensor):
         )
         self._init_sensor()
 
+    @property
+    def is_healthy(self) -> bool:
+        """Whether the IMU subsystem is operating normally."""
+        return self._is_healthy
+
     def _init_sensor(self) -> None:
         try:
             self._is_healthy = True
+            self.degraded_reason = None
             logger.info(
                 "RealIMUSensor initialized on I2C bus %s, address 0x%02X",
                 self.i2c_bus,
@@ -89,7 +112,13 @@ class RealIMUSensor(IMUSensor):
             )
         except Exception as e:  # noqa: BLE001
             self._is_healthy = False
+            self.fault_count += 1
+            self.degraded_reason = str(e)
             logger.error("IMU hardware fault during init: %s. Degraded.", str(e))
+
+    def _read_raw_imu(self) -> IMUData:
+        """Low-level I2C IMU read hook."""
+        return self._last_good_data
 
     def read_imu(self) -> IMUData:
         """Fetch pitch, roll, composite tilt, and heading with fault isolation."""
@@ -97,11 +126,15 @@ class RealIMUSensor(IMUSensor):
             return self._last_good_data
 
         try:
-            # Physical reading stub
-            return self._last_good_data
+            reading = self._read_raw_imu()
+            self._last_good_data = reading
+            return reading
         except Exception as e:  # noqa: BLE001
+            self._is_healthy = False
+            self.fault_count += 1
+            self.degraded_reason = str(e)
             logger.error(
-                "RealIMUSensor read failure: %s. Returning last-known good data.",
+                "RealIMUSensor read failure: %s. Subsystem degraded; returning last-known good data.",
                 str(e),
             )
             return self._last_good_data
@@ -117,6 +150,9 @@ class RealWheelOdometrySensor(WheelOdometrySensor):
         self.pos_x = 0.0
         self.pos_y = 0.0
         self.wheel_slip_pct = 0.0
+        self.fault_count = 0
+        self.degraded_reason: str | None = None
+        self._is_healthy = True
         self.commanded_speeds: dict[str, float] = {
             "front_left": 0.0,
             "front_right": 0.0,
@@ -130,19 +166,31 @@ class RealWheelOdometrySensor(WheelOdometrySensor):
             "rear_right": 0.0,
         }
 
+    @property
+    def is_healthy(self) -> bool:
+        """Whether the wheel odometry subsystem is operating normally."""
+        return self._is_healthy
+
+    def _read_raw_odom(self) -> OdometryData:
+        """Low-level encoder read hook."""
+        return OdometryData(
+            timestamp=time.time(),
+            commanded_speeds=dict(self.commanded_speeds),
+            observed_speeds=dict(self.observed_speeds),
+            wheel_slip_pct=self.wheel_slip_pct,
+            pos_x=round(self.pos_x, 3),
+            pos_y=round(self.pos_y, 3),
+        )
+
     def read_odometry(self) -> OdometryData:
         """Fetch current per-wheel speeds, slip percentage, and dead-reckoned position."""
         try:
-            return OdometryData(
-                timestamp=time.time(),
-                commanded_speeds=dict(self.commanded_speeds),
-                observed_speeds=dict(self.observed_speeds),
-                wheel_slip_pct=self.wheel_slip_pct,
-                pos_x=round(self.pos_x, 3),
-                pos_y=round(self.pos_y, 3),
-            )
+            return self._read_raw_odom()
         except Exception as e:  # noqa: BLE001
-            logger.error("RealWheelOdometrySensor read fault: %s", str(e))
+            self._is_healthy = False
+            self.fault_count += 1
+            self.degraded_reason = str(e)
+            logger.error("RealWheelOdometrySensor read fault: %s. Subsystem degraded.", str(e))
             return OdometryData(
                 timestamp=time.time(),
                 commanded_speeds=dict(self.commanded_speeds),
