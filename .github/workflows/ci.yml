@@ -27,18 +27,18 @@ jobs:
 
       - name: Code formatting check (black)
         run: |
-          black --check backend
+          black --check --line-length 110 backend hal ai scripts
 
       - name: Linting check (ruff)
         run: |
-          ruff check backend
+          ruff check backend hal ai scripts
 
-      - name: Run backend tests (pytest)
+      - name: Run full Python tests (pytest)
         env:
           SIMULATE_HARDWARE: "true"
           DATABASE_URL: "sqlite+aiosqlite:///./test.db"
         run: |
-          PYTHONPATH=. pytest backend/tests -v
+          PYTHONPATH=. pytest -v
 
       - name: Dependency vulnerability scan (pip-audit)
         run: |

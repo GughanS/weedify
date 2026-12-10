@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { NovelCandidate } from "@/types/mission";
 import { Check, X, Sparkles, Database, Tag } from "lucide-react";
 
@@ -90,6 +90,7 @@ export const SpeciesConfirmation: React.FC<SpeciesConfirmationProps> = ({
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="bg-panel border border-panelBorder rounded p-4 relative flex flex-col gap-3">
       {/* Panel Header */}
       <div className="flex items-center justify-between border-b border-panelBorder pb-2">
@@ -247,5 +248,6 @@ export const SpeciesConfirmation: React.FC<SpeciesConfirmationProps> = ({
         </AnimatePresence>
       </div>
     </div>
+    </MotionConfig>
   );
 };
