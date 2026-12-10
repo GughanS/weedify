@@ -18,9 +18,9 @@ export const LiveCameraFeed: React.FC<LiveCameraFeedProps> = ({
   terrainGateSuppressed,
 }) => {
   return (
-    <div className="bg-panel border border-panelBorder rounded flex flex-col p-3.5 h-full relative select-none">
+    <div className="bg-panel border border-panelBorder rounded flex flex-col p-3.5 min-h-[420px] relative select-none overflow-hidden">
       {/* Viewport Header */}
-      <div className="flex items-center justify-between border-b border-panelBorder pb-2.5 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-panelBorder pb-2.5 mb-3">
         <div className="flex items-center gap-2">
           <Camera className="w-3.5 h-3.5 text-accentAmber" />
           <span className="font-heading text-xs font-semibold tracking-wider text-textMuted uppercase">
@@ -55,7 +55,7 @@ export const LiveCameraFeed: React.FC<LiveCameraFeedProps> = ({
 
         {/* Overlaid Detection Boxes */}
         <div className="absolute inset-0 p-4 pointer-events-none">
-          {detections.map((det) => {
+          {detections.slice(0, 6).map((det) => {
             const leftPct = `${Math.max(5, Math.min(85, det.bbox_x * 100))}%`;
             const topPct = `${Math.max(8, Math.min(80, det.bbox_y * 100))}%`;
             const widthPct = `${Math.max(12, Math.min(45, det.bbox_w * 100))}%`;

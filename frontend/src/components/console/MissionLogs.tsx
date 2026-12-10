@@ -16,9 +16,9 @@ export const MissionLogs: React.FC<MissionLogsProps> = ({
   const [activeTab, setActiveTab] = useState<"adaptation" | "spray">("adaptation");
 
   return (
-    <div className="bg-panel border border-panelBorder rounded flex flex-col p-3.5 h-full">
+    <div className="bg-panel border border-panelBorder rounded flex flex-col p-3.5 min-h-[260px]">
       {/* Tab Switcher Header */}
-      <div className="flex items-center justify-between border-b border-panelBorder pb-2.5 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-panelBorder pb-2.5 mb-3">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveTab("adaptation")}

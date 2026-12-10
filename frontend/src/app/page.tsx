@@ -201,11 +201,11 @@ export default function MissionConsole() {
       />
 
       {/* 2. Main Mission Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
         {/* LEFT COLUMN: HERO SPLIT VIEW + MISSION LOGS (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col gap-3.5">
+        <div className="lg:col-span-8 flex flex-col gap-3.5 min-w-0">
           {/* HERO SPLIT VIEW: Camera Sensor + Dead-Reckoning Map */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-h-[380px]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 shrink-0">
             <LiveCameraFeed
               detections={detections}
               activeCandidate={activeCandidate}
